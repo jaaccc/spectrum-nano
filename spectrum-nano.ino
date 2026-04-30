@@ -8,11 +8,14 @@
 
 const uint8_t LEVEL[] = {0, 128, 192, 224, 240, 248, 252, 254, 255};
 
-double vReal[SAMPLES], vImag[SAMPLES];
+double vReal[SAMPLES];
+double vImag[SAMPLES];
+
+int bands[COLS];
 int envelope[COLS];
 
-MD_MAX72XX mm(MD_MAX72XX::FC16_HW, 10, 4);
-ArduinoFFT<double> FFT(vReal, vImag, SAMPLES, 40000);
+MD_MAX72XX mm = MD_MAX72XX(MD_MAX72XX::FC16_HW, 10, 4);
+ArduinoFFT<double> FFT = ArduinoFFT<double>(vReal, vImag, SAMPLES, 40000);
 
 void setup() {
     ADCSRA = 0b11100101;
@@ -27,7 +30,8 @@ void loop() {
         while (!(ADCSRA & 0x10));
         ADCSRA = 0b11110101;
 
-        vReal[i] = (ADC - 512) / 8.0;
+        int value = ADC - 512;
+        vReal[i] = value / 8.0;
         vImag[i] = 0;
     }
 
@@ -36,9 +40,28 @@ void loop() {
     FFT.complexToMagnitude();
 
     for (int i = 0; i < COLS; i++) {
-        int height = constrain(vReal[i] / 10, 0, ROWS);
-        envelope[i] = max(height, envelope[i] - 1);
+        bands[i] = vReal[i];
+    }
 
-        mm.setColumn(COLS - 1 - i, LEVEL[envelope[i]]);
+    for (int i = 0; i < COLS; i++) {
+        bands[i] = constrain(bands[i], 0, 80);
+        bands[i] = map(bands[i], 0, 80, 0, ROWS);
+
+        int height = bands[i];
+
+        envelope[i]--;
+
+        if (envelope[i] < 0) {
+            envelope[i] = 0;
+        }
+
+        if (height > envelope[i]) {
+            envelope[i] = height;
+        }
+
+        int col = COLS - 1 - i;
+        uint8_t pattern = LEVEL[envelope[i]];
+
+        mm.setColumn(col, pattern);
     }
 }
